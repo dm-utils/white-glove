@@ -744,3 +744,5 @@ func test_android_preset() -> void:
 	var ci := FileAccess.get_file_as_string("res://.github/workflows/ci.yml")
 	check(ci.contains("--export-debug \"Android\" \"$apk\"") and ci.contains("\\1.debug\"") and ci.contains("\\1 test\""),
 		"ci builds the test app as <package>.debug, label <name> test")
+	# w/o gradle godot refuses the target sdk override, so ci resets it
+	check(ci.contains("gradle_build\\/target_sdk=\"\""), "ci resets target sdk for the prebuilt apk")

@@ -148,8 +148,10 @@ jobs:
           if grep -n 'com[.]st33f[.]' "$p" .github/workflows/*.yml; then echo "::error::com.st33f package left"; exit 1; fi
           pkg=$(grep -E '^package/unique_name=' "$p" | cut -d'"' -f2)
           label=$(grep -E '^package/name=' "$p" | cut -d'"' -f2)
-          # debug test app next to the Play app (ADR 0008 amendment 1 D3): runner checkout only
+          # debug test app next to the Play app (ADR 0008 amendment 1 D3): runner checkout only;
+          # target sdk back to default: godot refuses an sdk override w/o gradle build
           sed -i -E \
+            -e 's/^gradle_build\/target_sdk="[0-9]*"$/gradle_build\/target_sdk=""/' \
             -e 's/^(package\/unique_name="[^"]+)"$/\1.debug"/' \
             -e 's/^(package\/name="[^"]+)"$/\1 test"/' \
             -e 's/^gradle_build\/use_gradle_build=true$/gradle_build\/use_gradle_build=false/' \
