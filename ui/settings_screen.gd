@@ -72,6 +72,19 @@ func _ready() -> void:
 	controls.item_selected.connect(_on_controls)
 	row.add_child(controls)
 
+	# theme: the look of the match and the menus (white-kit design 16.5, family B); tap cycles, kept in the profile
+	var theme_row := HBoxContainer.new()
+	theme_row.add_theme_constant_override("separation", 30)
+	_box.add_child(theme_row)
+	theme_row.add_child(_heading(tr("SETTINGS_THEME")))
+	var theme_btn := Button.new()
+	theme_btn.name = "ThemeButton"
+	theme_btn.text = Art.theme_name(Art.active())
+	theme_btn.pressed.connect(func() -> void:
+		Platform.save_profile(Art.set_theme(Art.next_id(Art.active()), Platform.load_profile()))
+		get_tree().reload_current_scene())
+	theme_row.add_child(theme_btn)
+
 	# language: names in their own language, never translated
 	var lang_row := HBoxContainer.new()
 	lang_row.add_theme_constant_override("separation", 30)
