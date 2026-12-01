@@ -36,7 +36,7 @@ func _ready() -> void:
 	box.add_child(_title)
 	_status = Label.new()
 	_status.text = tr("ONLINE_CONNECTING")
-	_status.label_settings = UiTheme.heading(44, UiTheme.INK, 0)
+	_status.label_settings = UiTheme.heading(44, UiTheme.sky_ink(), 0)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_status)
 	_start = Button.new()

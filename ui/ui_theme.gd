@@ -161,6 +161,11 @@ static func heading(size: int, color: Color = Color.WHITE, outline: int = 12) ->
 	return ls
 
 
+## Text straight on the menu sky: ink by day, light in the evening theme (contrast on the dark sky).
+static func sky_ink() -> Color:
+	return Art.color("sky_ink")
+
+
 ## Menu sky in the active art theme: golden hour blue to warm sand, evening round night blue to sunset.
 static func sky_gradient() -> GradientTexture2D:
 	var g := Gradient.new()

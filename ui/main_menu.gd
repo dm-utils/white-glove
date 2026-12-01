@@ -15,6 +15,7 @@ func _ready() -> void:
 
 	var version := Label.new()
 	version.text = tr("MENU_VERSION").format({"version": str(ProjectSettings.get_setting("application/config/version", "0.1.0"))})
+	version.add_theme_color_override("font_color", UiTheme.sky_ink())
 	add_child(version)
 	version.position = Vector2(40, 30)
 

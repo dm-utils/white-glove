@@ -20,8 +20,8 @@ func _ready() -> void:
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	box.add_child(_label(headline(r), UiTheme.heading(150)))
 	if r.has("score"):
-		box.add_child(_label(tr("RESULT_SCORE").format({"blue": int(r.score[0]), "orange": int(r.score[1])}), UiTheme.heading(56, UiTheme.INK, 0)))
-	box.add_child(_label(tr("RESULT_POINTS").format({"points": int(r.get("points", 0))}), UiTheme.heading(56, UiTheme.INK, 0)))
+		box.add_child(_label(tr("RESULT_SCORE").format({"blue": int(r.score[0]), "orange": int(r.score[1])}), UiTheme.heading(56, UiTheme.sky_ink(), 0)))
+	box.add_child(_label(tr("RESULT_POINTS").format({"points": int(r.get("points", 0))}), UiTheme.heading(56, UiTheme.sky_ink(), 0)))
 	box.add_child(_label(tr("RESULT_PEARLS").format({"count": outcome.earned}), UiTheme.heading(44, UiTheme.GOLD, 8)))
 	for rew in outcome.unlocked:
 		box.add_child(_label(tr("RESULT_UNLOCKED").format({"name": tr(str(rew.name_key))}), UiTheme.heading(40, UiTheme.GOLD, 8)))
@@ -29,7 +29,7 @@ func _ready() -> void:
 	var street_line := tr("RESULT_STREET_POINTS").format({"count": int(st.earned)})
 	if int(st.daily_bonus) > 0:
 		street_line += " · " + tr("RESULT_DAILY_BONUS").format({"count": int(st.daily_bonus)})
-	box.add_child(_label(street_line, UiTheme.heading(40, UiTheme.INK, 0)))
+	box.add_child(_label(street_line, UiTheme.heading(40, UiTheme.sky_ink(), 0)))
 	for it in st.unlocked + ([st.season_item] if not (st.season_item as Dictionary).is_empty() else []):
 		box.add_child(_label(tr("RESULT_STREET_NEW").format({"name": tr(str(it.name_key))}), UiTheme.heading(40, UiTheme.GOLD, 8)))
 	var row := HBoxContainer.new()
