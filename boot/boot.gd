@@ -24,6 +24,16 @@ func _ready() -> void:
 		var query: Variant = JavaScriptBridge.eval("location.search", true)
 		if query != null:
 			args.merge(parse_query(str(query)), true)
+	if args.has("shot"):
+		_shot.call_deferred(str(args.shot))
+
+
+## Debug screenshot (--shot=<png path>): wait 1.5 s and one drawn frame, save the viewport, quit.
+func _shot(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	await RenderingServer.frame_post_draw
+	var err := get_viewport().get_texture().get_image().save_png(path)
+	get_tree().quit(0 if err == OK else 1)
 
 
 static func parse(list: PackedStringArray) -> Dictionary:

@@ -124,6 +124,30 @@ static func _box(fill: Color, depth: int) -> StyleBoxFlat:
 	return s
 
 
+## Match HUD: the base theme with signs and buttons in the active art theme (view/art/art.gd); built per match.
+static func hud_theme() -> Theme:
+	var t: Theme = get_theme().duplicate()
+	var ink := Art.color("ink")
+	t.set_stylebox("panel", "PanelContainer", Art.sign_box())
+	t.set_color("font_color", "Label", ink)
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var b := Art.sign_box(32)
+		b.content_margin_left = 36
+		b.content_margin_right = 36
+		if state == "hover":
+			b.bg_color = b.bg_color.lightened(0.15)
+		elif state == "pressed":
+			b.bg_color = b.bg_color.darkened(0.08)
+			b.shadow_offset = Vector2(2, 3)
+		elif state == "disabled":
+			b.bg_color = Color(b.bg_color, 0.8)
+		t.set_stylebox(state, "Button", b)
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		t.set_color(state, "Button", ink)
+	t.set_color("font_disabled_color", "Button", Color(ink, 0.55))
+	return t
+
+
 static func heading(size: int, color: Color = Color.WHITE, outline: int = 12) -> LabelSettings:
 	var ls := LabelSettings.new()
 	ls.font = title_font()
@@ -137,10 +161,16 @@ static func heading(size: int, color: Color = Color.WHITE, outline: int = 12) ->
 	return ls
 
 
+## Text straight on the menu sky: ink by day, light in the evening theme (contrast on the dark sky).
+static func sky_ink() -> Color:
+	return Art.color("sky_ink")
+
+
+## Menu sky in the active art theme: golden hour blue to warm sand, evening round night blue to sunset.
 static func sky_gradient() -> GradientTexture2D:
 	var g := Gradient.new()
-	g.set_color(0, SKY)
-	g.set_color(1, SAND)
+	g.colors = PackedColorArray([Art.color("sky_top"), Art.color("sky_mid"), Art.color("sky_bottom")])
+	g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
 	var tex := GradientTexture2D.new()
 	tex.gradient = g
 	tex.fill_from = Vector2(0, 0)

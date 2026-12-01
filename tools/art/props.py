@@ -3,6 +3,9 @@ the same style as the heroes (thick ink outline, flat colours, one highlight).
 
 Litter and bins are 200 x 200 with the foot point at (100, 150); crooks are 200 x 240 with the feet at (100, 200),
 like the heroes. Bin colours: paper navy, plastic yellow, rest grey (never the team colours blue/orange).
+Themes (white-kit design 16): the flat set in assets/props/ is the menu art; every theme in THEMES gets the match
+things again in assets/props/<theme>/, with its own line colour and width, shadow and hood colour, plus the street
+lamp and street tree that stand in the match.
 Usage: python -I tools/art/props.py
 """
 import os
@@ -13,10 +16,28 @@ INK = "#2B3A4A"
 SKIN = "#E9B98E"
 S = f'stroke="{INK}" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"'
 BIN = {"paper": "#2F5DA8", "plastic": "#F2C230", "rest": "#7A828C"}
+SHADOW = 0.18
+HOOD = "#8E6FB8"
+GLOW = 0.25
+# per theme: line colour and width, shadow opacity, crook hood, lamp glow (design graphics-2026-11-30-ronde2)
+THEMES = {
+    "golden_hour": {"ink": "#5E4B3C", "lw": 5, "shadow": 0.22, "hood": "#8E6FB8", "glow": 0.0,
+                    "tree": "#6E9A3E", "tree2": "#9DBF5A", "trunk": "#8A6244", "lamp": "#46506A", "bulb": "#FFF1B8"},
+    "evening_round": {"ink": "#1B1F4E", "lw": 5, "shadow": 0.32, "hood": "#7A5E9E", "glow": 0.42,
+                      "tree": "#2F5560", "tree2": "#4A7A7A", "trunk": "#4B3F55", "lamp": "#343C52", "bulb": "#FFD77A"},
+}
+MATCH = ["litter_paper", "litter_plastic", "litter_rest", "bin_paper", "bin_plastic", "bin_rest"]
+
+
+def use(theme: dict) -> None:
+    """Swaps the style globals the builders read (stdlib script, no classes needed)."""
+    global INK, S, SHADOW, HOOD, GLOW
+    INK, SHADOW, HOOD, GLOW = theme["ink"], theme["shadow"], theme["hood"], theme["glow"]
+    S = f'stroke="{INK}" stroke-width="{theme["lw"]}" stroke-linejoin="round" stroke-linecap="round"'
 
 
 def shadow(rx: int = 46) -> str:
-    return f'<ellipse cx="100" cy="150" rx="{rx}" ry="12" fill="#000" opacity="0.18"/>'
+    return f'<ellipse cx="100" cy="150" rx="{rx}" ry="12" fill="#000" opacity="{SHADOW}"/>'
 
 
 def paper_icon(cx: int, cy: int, k: float = 1.0) -> list:
@@ -47,7 +68,8 @@ def bin_svg(kind: str) -> list:
             f'<circle cx="100" cy="108" r="24" fill="{c}" stroke="#FFFFFF" stroke-width="5"/>'] + ICONS[kind](100, 108, 1.0)
 
 
-PROPS = {
+def props() -> dict:
+    return {
     # crumpled paper: a white ball with fold lines
     "litter_paper": [shadow(26),
                      f'<path d="M78 140 L72 116 L86 98 L110 96 L128 110 L126 136 L104 146 Z" fill="#FFFFFF" {S}/>',
@@ -131,14 +153,14 @@ PROPS = {
     "bin_paper": bin_svg("paper"),
     "bin_plastic": bin_svg("plastic"),
     "bin_rest": bin_svg("rest"),
-}
+    }
 
 
 def crook(helping: bool) -> list:
     """A litterbug in a hoodie. Helping: hood down, a big smile, a litter picker and a white glove."""
-    hood = "#8E6FB8"
+    hood = HOOD
     parts = [
-        '<ellipse cx="100" cy="200" rx="44" ry="11" fill="#000" opacity="0.18"/>',
+        f'<ellipse cx="100" cy="200" rx="44" ry="11" fill="#000" opacity="{SHADOW}"/>',
         f'<rect x="78" y="160" width="18" height="38" rx="8" fill="#4A5160"/>',
         f'<rect x="104" y="160" width="18" height="38" rx="8" fill="#4A5160"/>',
         f'<rect x="66" y="104" width="68" height="66" rx="20" fill="{hood}" {S}/>',
@@ -168,19 +190,62 @@ def crook(helping: bool) -> list:
     return parts
 
 
-def write(name: str, parts: list, h: int = 200) -> None:
+def street_tree(t: dict) -> list:
+    """Round street tree of the design (graphics ronde2 #tree), 2x, feet at (100, 200)."""
+    return [f'<ellipse cx="112" cy="202" rx="52" ry="12" fill="#000" opacity="{SHADOW}"/>',
+            f'<rect x="92" y="140" width="16" height="64" rx="4" fill="{t["trunk"]}" {S}/>',
+            '<rect x="100" y="140" width="8" height="64" fill="#000" opacity="0.13"/>',
+            f'<circle cx="76" cy="120" r="32" fill="{t["tree"]}" {S}/>',
+            f'<circle cx="126" cy="116" r="34" fill="{t["tree"]}" {S}/>',
+            f'<circle cx="100" cy="84" r="38" fill="{t["tree"]}" {S}/>',
+            f'<circle cx="100" cy="112" r="30" fill="{t["tree"]}"/>',
+            '<path d="M116 50 A38 38 0 0 1 136 96 A34 34 0 0 1 144 144 A60 60 0 0 0 116 50 Z" fill="#000" opacity="0.13"/>',
+            f'<circle cx="86" cy="72" r="14" fill="{t["tree2"]}"/><circle cx="66" cy="112" r="10" fill="{t["tree2"]}"/>',
+            f'<circle cx="116" cy="104" r="8" fill="{t["tree2"]}"/>',
+            '<circle cx="128" cy="124" r="4.8" fill="#FF6B6B"/><circle cx="92" cy="128" r="4.8" fill="#FF6B6B"/>']
+
+
+def street_lamp(t: dict) -> list:
+    """Street lamp of the design (#lamp); the evening theme adds the warm halo as a radial gradient."""
+    parts = [f'<ellipse cx="112" cy="201" rx="24" ry="6" fill="#000" opacity="{SHADOW}"/>']
+    if GLOW > 0:
+        parts += ['<defs><radialGradient id="halo"><stop offset="0" stop-color="#FFE9A0" stop-opacity="0.85"/>'
+                  '<stop offset="1" stop-color="#FFE9A0" stop-opacity="0"/></radialGradient></defs>',
+                  f'<circle cx="100" cy="34" r="66" fill="url(#halo)" opacity="{GLOW}"/>']
+    return parts + [f'<rect x="95.6" y="40" width="8.8" height="160" rx="4" fill="{t["lamp"]}"/>',
+                    '<rect x="100" y="40" width="4.4" height="160" fill="#000" opacity="0.2"/>',
+                    f'<rect x="90" y="184" width="20" height="16" rx="4" fill="{t["lamp"]}"/>',
+                    f'<path d="M82 40 H118 L110 16 H90 Z" fill="{t["bulb"]}" {S}/>',
+                    f'<path d="M78 16 H122 L112 4 H88 Z" fill="{t["lamp"]}"/>',
+                    f'<rect x="80" y="38" width="40" height="6" rx="3" fill="{t["lamp"]}"/>']
+
+
+def write(name: str, parts: list, h: int = 200, out: str = OUT) -> None:
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="{h}" viewBox="0 0 200 {h}">' + "".join(parts) + "</svg>\n"
-    with open(os.path.join(OUT, f"{name}.svg"), "w", encoding="utf-8", newline="\n") as fh:
+    with open(os.path.join(out, f"{name}.svg"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(svg)
 
 
 def main() -> None:
     os.makedirs(OUT, exist_ok=True)
-    for name, parts in PROPS.items():
+    flat = props()
+    for name, parts in flat.items():
         write(name, parts)
     write("crook", crook(False), 240)
     write("crook_helper", crook(True), 240)
-    print("wrote", len(PROPS) + 2, "props to", os.path.normpath(OUT))
+    print("wrote", len(flat) + 2, "props to", os.path.normpath(OUT))
+    for theme, t in THEMES.items():  # after the flat set: use() swaps the style globals
+        use(t)
+        out = os.path.join(OUT, theme)
+        os.makedirs(out, exist_ok=True)
+        themed = props()
+        for name in MATCH:
+            write(name, themed[name], out=out)
+        write("crook", crook(False), 240, out)
+        write("crook_helper", crook(True), 240, out)
+        write("street_tree", street_tree(t), 240, out)
+        write("street_lamp", street_lamp(t), 240, out)
+        print("wrote", len(MATCH) + 4, "props to", os.path.normpath(out))
 
 
 if __name__ == "__main__":

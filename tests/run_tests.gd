@@ -33,6 +33,7 @@ func _ready() -> void:
 	test_clean_sim()
 	await test_clean_view()
 	await test_street()
+	await test_art()
 	print("tests: %d passed, %d failed" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -358,6 +359,18 @@ func read_strings(path: String) -> Dictionary:
 	return out
 
 
+## WCAG contrast ratio of two opaque colours
+func contrast(a: Color, b: Color) -> float:
+	var la := luminance(a)
+	var lb := luminance(b)
+	return (maxf(la, lb) + 0.05) / (minf(la, lb) + 0.05)
+
+
+func luminance(c: Color) -> float:
+	var lin := func(v: float) -> float: return v / 12.92 if v <= 0.03928 else pow((v + 0.055) / 1.055, 2.4)
+	return 0.2126 * lin.call(c.r) + 0.7152 * lin.call(c.g) + 0.0722 * lin.call(c.b)
+
+
 func files_under(dir: String, exts: Array) -> Array:
 	var out := []
 	var d := DirAccess.open(dir)
@@ -656,3 +669,127 @@ func test_street() -> void:
 	await get_tree().process_frame
 	check(v._street != null, "the street screen opens")
 	v.queue_free()
+
+
+## Themed skin (white-kit design 16.9, family B): assets per theme, clean SVGs, colour tables, the profile choice,
+## the layers on the match screen and the settings row.
+func test_art() -> void:
+	var keys: Array = Art.THEMES[Art.ids()[0]].colors.keys()
+	check(Art.ids() == PackedStringArray(["golden_hour", "evening_round"]), "art: two themes, golden hour first")
+	for id in Art.ids():
+		Art.theme = id
+		check(keys.all(func(k): return Art.THEMES[id].colors.has(k)), "art: %s has every colour of the default theme" % id)
+		check(Art.theme_name(id) != "" and Art.theme_name(id) != "THEME_" + id.to_upper(), "art: %s has a name" % id)
+		for name in Art.THEMES[id].assets:
+			var tex: Texture2D = load(Art.path(name)) if ResourceLoader.exists(Art.path(name)) else null
+			check(tex != null and tex.get_width() > 0 and tex.get_height() > 0 and maxi(tex.get_width(), tex.get_height()) <= 2048, "art: %s loads (%s)" % [Art.path(name), id])
+		var chars: Array = Content.load_json("res://data/characters.json").characters
+		check(chars.all(func(c): return ResourceLoader.exists(Art.person_path(str(c.id), 0)) and ResourceLoader.exists(Art.person_path(str(c.id), 1))), "art: every hero has both team shirts in %s" % id)
+	# import scale 3.0: each themed texture is 3 times its SVG, drawn sizes stay as before (white-kit design 16.15 E)
+	var dims := RegEx.create_from_string('<svg[^>]*\\swidth="([0-9.]+)"[^>]*\\sheight="([0-9.]+)"')
+	var sized := true
+	var bad_size := []
+	for id in Art.ids():
+		Art.theme = id
+		var paths: Array = Art.THEMES[id].assets.map(func(n): return Art.path(n))
+		for f in files_under("res://assets/people/%s/" % id, [".svg"]):
+			paths.append(f)
+		for path in paths:
+			var m := dims.search(FileAccess.get_file_as_string(path))
+			var tex: Texture2D = load(path)
+			if m == null or tex == null or absf(tex.get_width() - 3.0 * float(m.get_string(1))) > 1.0 or absf(tex.get_height() - 3.0 * float(m.get_string(2))) > 1.0 or maxi(tex.get_width(), tex.get_height()) > 2048:
+				sized = false
+				bad_size.append(path)
+	Art.theme = Art.ids()[0]
+	check(Art.IMPORT_SCALE == 3.0 and sized, "art: every themed texture is 3 times its SVG and at most 2048 %s" % str(bad_size))
+	var svgs := ["res://icon.svg"]
+	for id in Art.ids():
+		svgs += files_under("res://assets/props/%s/" % id, [".svg"]) + files_under("res://assets/people/%s/" % id, [".svg"])
+	var dirty := []
+	for path in svgs:
+		var text := FileAccess.get_file_as_string(path)
+		for bad in ["<filter", "filter=", "<use", "href=", "<text", "<style", "class=", "<image"]:
+			if text.contains(bad):
+				dirty.append("%s: %s" % [path, bad])
+	check(svgs.size() > 30 and dirty.is_empty(), "art: no SVG uses filters, references, text, styles or images %s" % str(dirty))
+	var Icons := preload("res://tools/ios_icons.gd")
+	var icon := FileAccess.get_file_as_string("res://icon.svg")
+	var split: Dictionary = Icons.layers(icon)
+	check(icon.contains('viewBox="0 0 128 128"') and icon.count(Icons.MARKER) == 1 and not split.is_empty(), "art: icon.svg is 128 x 128 with the foreground marker once")
+	check(not FileAccess.file_exists("res://art/icon_candidate.svg"), "art: no icon candidate is left")
+	check(Icons.opaque(icon, 128) and Icons.opaque(icon, 1024), "art: icon.svg renders opaque at 128 and 1024")
+	check(not split.is_empty() and Icons.opaque(split.background, 128), "art: the background layer renders opaque")
+	check(not split.is_empty() and Icons.has_clear(split.foreground, 128), "art: the foreground layer has transparent pixels")
+	for n in Icons.SIZES:
+		var png := Image.load_from_file("%s/icon_%d.png" % [Icons.DIR, n])
+		var want: Image = Icons.render(n)
+		check(png != null and png.get_format() == Image.FORMAT_RGB8 and png.get_size() == Vector2i(n, n) and png.get_data() == want.get_data(), "art: iOS icon %d is opaque RGB8 and equals the render of icon.svg" % n)
+	# menu text contrast (WCAG): sky ink against the whole sky gradient, both themes, at least 4.5:1
+	for id in Art.ids():
+		Art.theme = id
+		var grad: Gradient = UiTheme.sky_gradient().gradient
+		var worst := 99.0
+		for i in 33:
+			worst = minf(worst, contrast(Art.color("sky_ink"), grad.sample(i / 32.0)))
+		check(worst >= 4.5, "art: sky text in %s has contrast %.2f on the menu sky (min 4.5)" % [id, worst])
+	Art.theme = Art.ids()[0]
+	# boot colour: every place equals the default theme's boot (white-kit design 16.13)
+	var boot: Color = Art.THEMES[Art.ids()[0]].colors.boot
+	check(Array(Art.ids()).all(func(id): return Art.THEMES[id].colors.has("boot")), "boot: every theme has the boot colour")
+	var near := func(c: Color) -> bool: return absf(c.r - boot.r) <= 1.5 / 255.0 and absf(c.g - boot.g) <= 1.5 / 255.0 and absf(c.b - boot.b) <= 1.5 / 255.0
+	check(near.call(ProjectSettings.get_setting("application/boot_splash/bg_color")) and near.call(ProjectSettings.get_setting("rendering/environment/defaults/default_clear_color")) and not ProjectSettings.get_setting("application/boot_splash/show_image"), "boot: project.godot splash and clear colour")
+	var presets := ConfigFile.new()
+	check(presets.load("res://export_presets.cfg") == OK, "boot: export presets load")
+	var ios_ok := false
+	var web_ok := false
+	for i in 8:
+		var sec := "preset.%d.options" % i
+		if presets.has_section_key(sec, "storyboard/custom_bg_color"):
+			ios_ok = presets.get_value(sec, "storyboard/use_custom_bg_color") and near.call(presets.get_value(sec, "storyboard/custom_bg_color"))
+		if presets.has_section_key(sec, "html/head_include"):
+			var inc := str(presets.get_value(sec, "html/head_include"))
+			var hex := RegEx.create_from_string("(?i)#[0-9a-f]{6}")
+			var found := hex.search_all(inc)
+			web_ok = found.size() == 2 and found.all(func(m): return near.call(Color(m.get_string())))
+	check(ios_ok, "boot: iOS launch screen colour")
+	check(web_ok, "boot: web head include has exactly two colours, both the boot colour")
+	# the choice: debug argument, then the profile, then the default; damaged profiles give the default
+	var first := Art.ids()[0]
+	var second := Art.ids()[1]
+	for bad in [{}, {"settings": "x"}, {"settings": []}, {"settings": {"theme": 3}}, {"settings": {"theme": "nope"}}]:
+		check(Art.choose(bad, {}) == first, "art: %s gives the default theme" % str(bad))
+	check(Art.choose({"settings": {"theme": second}}, {}) == second and Art.choose({"settings": {"theme": second}}, {"theme": first}) == first and Art.choose({}, {"theme": "nope"}) == first, "art: the profile chooses, the debug argument wins, an unknown id falls back")
+	Art.init({}, {})
+	var kept := Art.set_theme(second, {"settings": {"controls": "mouse"}, "k": 1})
+	check(Art.theme == second and kept.settings.theme == second and kept.settings.controls == "mouse" and kept.k == 1, "art: choosing a theme keeps the other settings")
+	check(Art.set_theme("nope", kept).settings.theme == second and Art.theme == second, "art: an unknown theme is ignored")
+	check(Art.next_id(first) == second and Art.next_id(second) == first, "art: the settings row cycles through the themes")
+	Art.init({"theme": second, "shot": "x"}, {"settings": {"theme": first}})
+	check(Art.theme == second and Art.still and Art.set_theme(first, {}).is_empty(), "art: under --shot the argument wins and nothing is stored")
+	Art.init({"shot": "x"}, {"settings": {"theme": second}})
+	check(Art.theme == first, "art: under --shot the profile is not read")
+	Art.still = false
+	Art.theme = first
+	# the match screen: sea behind the street, light over it, frame behind the HUD; decor never on a house or road
+	Boot.args["seed"] = "4242"
+	var v: Node = load("res://view/clean_view.tscn").instantiate()
+	add_child(v)
+	await get_tree().process_frame
+	check(v.backdrop is ArtBackdrop and v.backdrop.z_index < v.ground.z_index and v.light is ArtLight and v.light.z_index >= v.actors.z_index, "art: backdrop behind the street, light over it")
+	check(v.hud.get_parent().get_child(0) is ArtFrame and (v.hud.get_parent().get_child(0) as Control).mouse_filter == Control.MOUSE_FILTER_IGNORE, "art: the frame sits behind the HUD and takes no input")
+	var hero: Sprite2D = v._heroes.values()[0]
+	var crook: Sprite2D = v._sprite("crook", Vector2(0, -80), v.CROOK_SCALE)
+	check(absf(hero.texture.get_width() * absf(hero.scale.x) - 140.0) < 1.0 and absf(hero.texture.get_height() * hero.scale.y - 168.0) < 1.0 and hero.offset == Vector2(0, -240), "art: a hero keeps its drawn size (140 x 168) and anchor at import scale 3")
+	check(absf(crook.texture.get_width() * crook.scale.x - 128.0) < 1.0 and absf(crook.texture.get_height() * crook.scale.y - 153.6) < 1.0, "art: a crook keeps its drawn size (128 x 154)")
+	crook.free()
+	var s: CleanSim = v.m.sim
+	var spots: Array = v.street_spots(s)
+	check(spots.size() >= 4 and spots.all(func(p): return [2, 3].has(s.tiles[int(p.pos.y / v.TP) * s.width + int(p.pos.x / v.TP)])) and str(spots) == str(v.street_spots(s)), "art: %d lamps and trees, all on pavement or grass, same every time" % spots.size())
+	v.queue_free()
+	Boot.args.erase("seed")
+	var st: Node = load("res://ui/settings_screen.tscn").instantiate()
+	add_child(st)
+	await get_tree().process_frame
+	var btn := st.find_child("ThemeButton", true, false) as Button
+	check(btn != null and btn.text == Art.theme_name(first), "art: the settings screen has the theme row")
+	st.queue_free()
