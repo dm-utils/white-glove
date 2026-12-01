@@ -673,7 +673,7 @@ func test_art() -> void:
 			check(tex != null and tex.get_width() > 0 and tex.get_height() > 0 and maxi(tex.get_width(), tex.get_height()) <= 2048, "art: %s loads (%s)" % [Art.path(name), id])
 		var chars: Array = Content.load_json("res://data/characters.json").characters
 		check(chars.all(func(c): return ResourceLoader.exists(Art.person_path(str(c.id), 0)) and ResourceLoader.exists(Art.person_path(str(c.id), 1))), "art: every hero has both team shirts in %s" % id)
-	var svgs := ["res://icon.svg"]
+	var svgs := ["res://icon.svg", "res://art/icon_candidate.svg"]
 	for id in Art.ids():
 		svgs += files_under("res://assets/props/%s/" % id, [".svg"]) + files_under("res://assets/people/%s/" % id, [".svg"])
 	var dirty := []
@@ -683,7 +683,7 @@ func test_art() -> void:
 			if text.contains(bad):
 				dirty.append("%s: %s" % [path, bad])
 	check(svgs.size() > 30 and dirty.is_empty(), "art: no SVG uses filters, references, text, styles or images %s" % str(dirty))
-	check(FileAccess.get_file_as_string("res://icon.svg").contains('viewBox="0 0 128 128"'), "art: icon.svg is 128 x 128 for the icon tool")
+	check(FileAccess.get_file_as_string("res://art/icon_candidate.svg").contains('viewBox="0 0 128 128"'), "art: the candidate icon is 128 x 128 for the icon tool")
 	# the choice: debug argument, then the profile, then the default; damaged profiles give the default
 	var first := Art.ids()[0]
 	var second := Art.ids()[1]
