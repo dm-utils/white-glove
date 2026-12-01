@@ -27,6 +27,7 @@ func _ready() -> void:
 	test_sdk_has_what_the_game_calls()
 	await test_my_data()
 	test_touch_and_safe_area()
+	test_orientation_both_landscapes()
 	test_perf_meter()
 	test_characters_and_result()
 	test_room_codes()
@@ -793,3 +794,14 @@ func test_art() -> void:
 	var btn := st.find_child("ThemeButton", true, false) as Button
 	check(btn != null and btn.text == Art.theme_name(first), "art: the settings screen has the theme row")
 	st.queue_free()
+
+
+## Sensor landscape (4): iOS gets LandscapeLeft+Right, Android sensorLandscape; 0 locked one side. Insets are mirror-safe.
+func test_orientation_both_landscapes() -> void:
+	check(int(ProjectSettings.get_setting("display/window/handheld/orientation")) == 4, "orientation is sensor landscape (both sides)")
+	var win := Vector2(2400, 1080)
+	var vp := Vector2(1920, 1080)
+	var left_notch := SafeArea.from_rects(Rect2(88, 0, 2312 - 88, 1017), win, vp)
+	var right_notch := SafeArea.from_rects(Rect2(0, 0, 2312, 1017), win, vp)
+	check(left_notch.left > 0.0 and right_notch.left == 0.0, "left inset only when the notch is on the left")
+	check(right_notch.right > 0.0 and is_equal_approx(right_notch.right, left_notch.right), "right inset follows the right edge, same math")
