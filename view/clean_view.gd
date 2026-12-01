@@ -1,7 +1,7 @@
 extends Node2D
 ## A White Glove match on screen (phase 3). Reads the sim, never changes it: input becomes a command per tick, the
 ## sim steps at 30 Hz, the view interpolates. The neighbourhood is drawn once from the tiles; litter, bins, heroes
-## and crooks are SVG sprites from tools/art.
+## and crooks are SVG sprites from tools/art, in the active theme (view/art/art.gd).
 ## Debug entry: --scene=game --seed=N [--character=runner] [--bots=easy|normal|hard]
 
 const PX := 0.08 # screen pixels per milli-tile: 80 px per tile
@@ -18,14 +18,8 @@ const KIND_COLORS := [Color("2F5DA8"), Color("F2C230"), Color("7A828C")] # as th
 const TEAM_COLORS := [Color("3F8CFF"), Color("FF8A3D")] # also in data/characters.json team_colors (tools/art/people.py)
 const TEAM_NAMES := ["blue", "orange"]
 const INK := Color("2B3A4A")
-const ROOFS := [Color("C4553F"), Color("D9825B"), Color("8E9BB0"), Color("6F9E7F")]
-const WALL := Color("F1E3C8")
-const ASPHALT := Color("6B7380")
-const PAVEMENT := Color("DCD6CA")
-const GRASS := Color("9DBF5A")
-const SQUARE := Color("E3B38C")
-const HEDGE := Color("4F7A3A")
 const TRICK_RANGE := {"netter": 3200, "whistler": 4000, "dogwalker": 6500}
+const ROOF_KEYS := ["roof1", "roof2", "roof3", "roof4"]
 
 var m: CleanMatch
 var ground: Node2D # the tiles, drawn once (z -2)
@@ -34,6 +28,8 @@ var litter_layer: Node2D # litter on the ground (z 0)
 var actors: Node2D # bins, heroes and crooks, sorted by y (z 1)
 var overlay: Node2D # stars, carried dots, floating points, your marker (z 2)
 var cam: Camera2D
+var backdrop: ArtBackdrop # sea round the map (z -3)
+var light: ArtLight # warm or dusk light over the street (z 2, under the overlay)
 var hud: Control
 var controls := "keys" # keys | mouse | touch
 var touch: TouchControls
@@ -81,6 +77,11 @@ func _ready() -> void:
 	if plan.has("online"):
 		_start_online(plan.online)
 	var s := m.sim
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	backdrop = ArtBackdrop.new()
+	backdrop.z_index = -3
+	backdrop.map_size = Vector2(s.width, s.height) * TP
+	add_child(backdrop)
 	ground = Node2D.new()
 	ground.z_index = -2
 	ground.draw.connect(_draw_ground)
@@ -101,10 +102,16 @@ func _ready() -> void:
 			b.position = Vector2(int(st[0]) + k * CleanSim.TILE, int(st[1])) * PX
 			actors.add_child(b)
 	for e in s.ents:
-		var c := _sprite_file(person_sprite(str(s.characters[e.id].get("id", "runner")), int(e.team)), Vector2(0, -80), PERSON_SCALE)
+		var c := _sprite_file(Art.person_path(str(s.characters[e.id].get("id", "runner")), int(e.team)), Vector2(0, -80), PERSON_SCALE)
 		actors.add_child(c)
 		_heroes[e.id] = c
 		_prev["h%d" % e.id] = Vector2(e.x, e.y)
+	for spot in street_spots(s):
+		actors.add_child(_sprite(str(spot.kind), Vector2(0, -80), PERSON_SCALE))
+		actors.get_child(-1).position = spot.pos
+	light = ArtLight.new()
+	light.z_index = 2
+	add_child(light)
 	overlay = Node2D.new()
 	overlay.z_index = 2
 	overlay.draw.connect(_draw_overlay)
@@ -132,7 +139,7 @@ func _texture(path: String) -> Texture2D:
 
 
 func _sprite(prop: String, offset: Vector2, k: float) -> Sprite2D:
-	return _sprite_file("res://assets/props/%s.svg" % prop, offset, k)
+	return _sprite_file(Art.path(prop), offset, k)
 
 
 ## In a match a hero wears the team colour; the headwear (and the dog) keep the hero recognisable.
@@ -190,6 +197,8 @@ func _process(delta: float) -> void:
 		f.t = float(f.t) + delta
 	_sync_sprites()
 	cam.position = cam.position.lerp(_hero_pos(m.sim.ents[m.human]), minf(1.0, delta * 6.0))
+	light.view_rect = Rect2(cam.get_screen_center_position() - get_viewport_rect().size / 2.0, get_viewport_rect().size)
+	light.queue_redraw()
 	_update_hud()
 	marks.queue_redraw()
 	overlay.queue_redraw()
@@ -286,7 +295,7 @@ func _handle_events() -> void:
 						_say(tr("CLEAN_FULL"), 1.6)
 			"bin":
 				var h: CleanSim.Hero = s.ents[int(ev.id)]
-				_float(Vector2(h.x, h.y) * PX + Vector2(0, -150), "+%d" % int(ev.points), TEAM_COLORS[h.team])
+				_float(Vector2(h.x, h.y) * PX + Vector2(0, -150), "+%d" % int(ev.points), Art.team(h.team))
 				if int(ev.id) == m.human:
 					Sfx.play("bin")
 					var right: int = _my_carry[int(ev.kind)]
@@ -297,7 +306,7 @@ func _handle_events() -> void:
 			"catch":
 				var who: CleanSim.Hero = s.ents[int(ev.id)]
 				var p := Vector2(int(ev.x), int(ev.y)) * PX
-				_float(p + Vector2(0, -170), "+%d" % int(s.rules.points.catch), TEAM_COLORS[who.team])
+				_float(p + Vector2(0, -170), "+%d" % int(s.rules.points.catch), Art.team(who.team))
 				for i in s.crooks.size():
 					if s.crooks[i].x == int(ev.x) and s.crooks[i].y == int(ev.y):
 						_hop[i] = 0.5
@@ -310,7 +319,7 @@ func _handle_events() -> void:
 				var t: CleanSim.Hero = s.ents[int(ev.id)]
 				var kind := str(ev.kind)
 				if TRICK_RANGE.has(kind):
-					_waves.append({"pos": Vector2(t.x, t.y) * PX, "radius": float(TRICK_RANGE[kind]) * PX, "color": TEAM_COLORS[t.team], "t": 0.0})
+					_waves.append({"pos": Vector2(t.x, t.y) * PX, "radius": float(TRICK_RANGE[kind]) * PX, "color": Art.team(t.team), "t": 0.0})
 				if int(ev.id) == m.human:
 					Sfx.play("whoosh")
 				else:
@@ -351,7 +360,7 @@ func _sync_sprites() -> void:
 		sp.visible = c.state != CleanSim.AWAY
 		if not sp.visible:
 			continue
-		sp.texture = _texture("res://assets/props/%s.svg" % ("crook_helper" if c.state == CleanSim.HELP else "crook"))
+		sp.texture = _texture(Art.path("crook_helper" if c.state == CleanSim.HELP else "crook"))
 		var pos := _crook_pos(i)
 		var before: Vector2 = _prev.get("c%d" % i, Vector2(c.x, c.y))
 		if absf(c.x - before.x) > 5.0:
@@ -370,7 +379,7 @@ func _sync_sprites() -> void:
 		sp.visible = i < s.litter.size()
 		if sp.visible:
 			var l: CleanSim.Litter = s.litter[i]
-			sp.texture = _texture("res://assets/props/litter_%s.svg" % KINDS[l.kind])
+			sp.texture = _texture(Art.path("litter_" + KINDS[l.kind]))
 			sp.position = Vector2(l.x, l.y) * PX + Vector2(0, 20)
 			sp.rotation = float(posmod(l.x * 7 + l.y * 13, 9) - 4) * 0.12 # a fixed tilt per piece, so it looks dropped
 
@@ -379,6 +388,10 @@ func _sync_sprites() -> void:
 
 func _draw_ground() -> void:
 	var s := m.sim
+	var road := Art.color("road")
+	var pave := Art.color("pave")
+	var grass := Art.color("grass")
+	var square := Art.color("square")
 	for y in s.height:
 		for x in s.width:
 			var k := s.tiles[y * s.width + x]
@@ -387,19 +400,19 @@ func _draw_ground() -> void:
 				0:
 					_draw_building(x, y, r)
 				1:
-					ground.draw_rect(r, ASPHALT)
+					ground.draw_rect(r, road)
 				2:
-					ground.draw_rect(r, PAVEMENT)
-					ground.draw_line(r.position + Vector2(TP / 2.0, 0), r.position + Vector2(TP / 2.0, TP), PAVEMENT.darkened(0.06), 2.0)
-					ground.draw_line(r.position + Vector2(0, TP / 2.0), r.position + Vector2(TP, TP / 2.0), PAVEMENT.darkened(0.06), 2.0)
+					ground.draw_rect(r, pave)
+					ground.draw_line(r.position + Vector2(TP / 2.0, 0), r.position + Vector2(TP / 2.0, TP), Art.color("pave2"), 2.0)
+					ground.draw_line(r.position + Vector2(0, TP / 2.0), r.position + Vector2(TP, TP / 2.0), Art.color("pave2"), 2.0)
 				3:
-					ground.draw_rect(r, GRASS)
+					ground.draw_rect(r, grass)
 					var n := posmod(x * 31 + y * 17, 5)
-					ground.draw_circle(r.position + Vector2(18 + n * 9, 24 + n * 5), 5.0, GRASS.darkened(0.12))
-					ground.draw_circle(r.position + Vector2(56 - n * 4, 58 - n * 3), 4.0, GRASS.darkened(0.12))
+					ground.draw_circle(r.position + Vector2(18 + n * 9, 24 + n * 5), 5.0, Art.color("grass2"))
+					ground.draw_circle(r.position + Vector2(56 - n * 4, 58 - n * 3), 4.0, Art.color("grass2"))
 				4:
-					ground.draw_rect(r, SQUARE)
-					ground.draw_rect(r.grow(-1.5), SQUARE.lightened(0.05), false, 2.0)
+					ground.draw_rect(r, square)
+					ground.draw_rect(r.grow(-1.5), square.lightened(0.05), false, 2.0)
 	# road markings: dashes in the middle of each two-lane street, never on a crossing; kerbs along the pavement
 	for y in s.height:
 		for x in s.width:
@@ -409,9 +422,9 @@ func _draw_ground() -> void:
 				var row_street := y + 1 < s.height and s.tiles[(y + 1) * s.width + x] == 1 and (y == 7 or y == 17)
 				var col_street := x + 1 < s.width and s.tiles[y * s.width + x + 1] == 1 and x in [6, 19, 32]
 				if row_street and not (x in [6, 7, 19, 20, 32, 33]):
-					ground.draw_rect(Rect2(r.position + Vector2(14, TP - 3), Vector2(TP - 28, 6)), Color(1, 1, 1, 0.8))
+					ground.draw_rect(Rect2(r.position + Vector2(14, TP - 3), Vector2(TP - 28, 6)), Color(Art.color("dash"), 0.85))
 				if col_street and not (y in [7, 8, 17, 18]):
-					ground.draw_rect(Rect2(r.position + Vector2(TP - 3, 14), Vector2(6, TP - 28)), Color(1, 1, 1, 0.8))
+					ground.draw_rect(Rect2(r.position + Vector2(TP - 3, 14), Vector2(6, TP - 28)), Color(Art.color("dash"), 0.85))
 			elif k == 2 or k == 4:
 				for d in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
 					var nx: int = x + d.x
@@ -419,40 +432,89 @@ func _draw_ground() -> void:
 					if nx >= 0 and ny >= 0 and nx < s.width and ny < s.height and s.tiles[ny * s.width + nx] == 1:
 						var a := r.get_center() + Vector2(d) * TP / 2.0 + Vector2(-d.y, d.x) * TP / 2.0
 						var b := r.get_center() + Vector2(d) * TP / 2.0 - Vector2(-d.y, d.x) * TP / 2.0
-						ground.draw_line(a, b, Color("B8B2A6"), 6.0)
+						ground.draw_line(a, b, Art.color("kerb"), 6.0)
+	# long low-sun shadows: houses throw a band onto the open ground right of and below them (16.4)
+	var sh := Art.color("shadow")
+	for y in range(1, s.height - 1):
+		for x in range(1, s.width - 1):
+			if s.tiles[y * s.width + x] != 0:
+				continue
+			if s.tiles[y * s.width + x + 1] != 0:
+				ground.draw_rect(Rect2((x + 1) * TP, y * TP + 12, 22, TP), sh)
+			if s.tiles[(y + 1) * s.width + x] != 0:
+				ground.draw_rect(Rect2(x * TP + 12, (y + 1) * TP, TP, 10), sh)
 	# a few bushes in the park (flat, you walk over them)
 	for p in [Vector2(14.6, 10.6), Vector2(25.4, 10.6), Vector2(14.6, 15.4), Vector2(25.4, 15.4)]:
-		ground.draw_circle(p * TP, 30.0, INK)
-		ground.draw_circle(p * TP, 26.0, Color("6E9A3E"))
-		ground.draw_circle(p * TP + Vector2(-8, -8), 9.0, Color("8DBB55"))
+		ground.draw_circle(p * TP + Vector2(6, 6), 30.0, sh)
+		ground.draw_circle(p * TP, 30.0, Art.color("tree"))
+		ground.draw_circle(p * TP + Vector2(-8, -8), 11.0, Art.color("tree2"))
+		ground.draw_circle(p * TP + Vector2(10, -4), 3.0, Color("FF7FA5"))
 
 
-## A house from above with its front wall showing: roof colour per block, a wall with windows where the street is
-## below, an ink edge where it meets the open street. The map's border is a hedge.
+## A house from above with its front wall showing: roof colour per block with a darker far half and a light eave,
+## a wall with lit windows, flower boxes and a door where the street is below. The map's border is a hedge.
 func _draw_building(x: int, y: int, r: Rect2) -> void:
 	var s := m.sim
 	if x == 0 or y == 0 or x == s.width - 1 or y == s.height - 1:
-		ground.draw_rect(r, HEDGE)
-		ground.draw_circle(r.get_center() + Vector2(-14, -10), 16.0, HEDGE.lightened(0.12))
-		ground.draw_circle(r.get_center() + Vector2(16, 12), 14.0, HEDGE.lightened(0.08))
+		var hedge := Art.color("tree")
+		ground.draw_rect(r, hedge.darkened(0.15))
+		ground.draw_circle(r.get_center() + Vector2(-14, -10), 18.0, hedge)
+		ground.draw_circle(r.get_center() + Vector2(16, 12), 16.0, hedge)
+		ground.draw_circle(r.get_center() + Vector2(-18, -16), 6.0, Art.color("tree2"))
+		if posmod(x * 7 + y * 5, 4) == 0:
+			ground.draw_circle(r.get_center() + Vector2(6, -4), 3.5, Color("FF7FA5"))
 		return
 	var bx := 0 if x < 6 else (1 if x < 19 else (2 if x < 33 else 3))
 	var by := 0 if y < 7 else (1 if y < 17 else 2)
-	var roof: Color = ROOFS[(bx * 3 + by) % ROOFS.size()]
+	var roof := Art.color(ROOF_KEYS[(bx * 3 + by) % ROOF_KEYS.size()])
 	var below_open := s.tiles[(y + 1) * s.width + x] != 0
 	ground.draw_rect(r, roof)
-	ground.draw_line(r.position + Vector2(0, TP * 0.35), r.position + Vector2(TP, TP * 0.35), roof.darkened(0.15), 3.0)
+	ground.draw_rect(Rect2(r.position + Vector2(0, TP * 0.35), Vector2(TP, TP * 0.2)), Color(0, 0, 0, 0.1))
+	ground.draw_line(r.position + Vector2(0, TP * 0.35), r.position + Vector2(TP, TP * 0.35), roof.darkened(0.2), 3.0)
+	ground.draw_line(r.position + Vector2(0, TP * 0.2), r.position + Vector2(TP, TP * 0.2), Color(0, 0, 0, 0.08), 2.0)
 	if below_open:
 		var wall := Rect2(r.position + Vector2(0, TP * 0.55), Vector2(TP, TP * 0.45))
-		ground.draw_rect(wall, WALL)
-		ground.draw_rect(Rect2(wall.position + Vector2(18, 8), Vector2(44, 20)), Color("8FC3E8"))
-		ground.draw_rect(Rect2(wall.position + Vector2(18, 8), Vector2(44, 20)), INK, false, 3.0)
-		ground.draw_line(r.position + Vector2(0, TP * 0.55), r.position + Vector2(TP, TP * 0.55), INK, 3.0)
+		ground.draw_rect(wall, Art.color("wall"))
+		ground.draw_rect(Rect2(wall.position, Vector2(TP, 4)), Color(1, 1, 1, 0.55))
+		var lit := Art.color("glow")
+		if posmod(x * 5 + y, 3) == 1:
+			ground.draw_rect(Rect2(wall.position + Vector2(28, 6), Vector2(24, 30)), Art.color("door"))
+			ground.draw_circle(wall.position + Vector2(47, 22), 2.0, Art.color("gold"))
+		else:
+			var win := Rect2(wall.position + Vector2(18, 7), Vector2(44, 20))
+			if lit.a > 0.0:
+				ground.draw_circle(win.get_center(), 30.0, Color(lit, lit.a * 0.35))
+			ground.draw_rect(win, Art.color("win"))
+			ground.draw_line(win.position + Vector2(22, 0), win.position + Vector2(22, 20), Color(1, 1, 1, 0.9), 2.4)
+			ground.draw_rect(Rect2(win.position + Vector2(-2, 20), Vector2(48, 6)), Art.color("trunk"))
+			for i in 3:
+				ground.draw_circle(win.position + Vector2(8 + i * 14, 20), 3.6, [Color("FF7FA5"), Color("FFD23F"), Color("FFFFFF")][posmod(x + i, 3)])
+		ground.draw_line(r.position + Vector2(0, TP * 0.55), r.position + Vector2(TP, TP * 0.55), roof.darkened(0.35), 3.0)
 	for d in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1)]:
 		if s.tiles[(y + d.y) * s.width + x + d.x] != 0:
 			var c := r.get_center() + Vector2(d) * TP / 2.0
 			var side := Vector2(-d.y, d.x) * TP / 2.0
-			ground.draw_line(c + side, c - side, INK, 4.0)
+			ground.draw_line(c + side, c - side, roof.darkened(0.35), 4.0)
+
+
+## Street lamps and trees that stand in the match (decor only, never in the sim): lamps on the pavement in front of
+## the houses, trees on the grass next to the paths; never within two tiles of a bin station. Same street, same spots.
+static func street_spots(s: CleanSim) -> Array:
+	var out := []
+	var near_bins := func(x: int, y: int) -> bool:
+		for st in s.stations:
+			if absi(int(st[0]) / CleanSim.TILE - x) <= 3 and absi(int(st[1]) / CleanSim.TILE - y) <= 2:
+				return true
+		return false
+	for y in range(1, s.height - 1):
+		for x in range(1, s.width - 1):
+			var k := s.tiles[y * s.width + x]
+			var above := s.tiles[(y - 1) * s.width + x]
+			if k == 2 and above == 0 and posmod(x, 6) == 3 and not near_bins.call(x, y):
+				out.append({"kind": "street_lamp", "pos": Vector2(x * TP + 14, y * TP + 18)})
+			elif k == 3 and above != 3 and posmod(x * 3 + y, 4) == 0 and not near_bins.call(x, y):
+				out.append({"kind": "street_tree", "pos": Vector2(x * TP + TP / 2.0, y * TP + TP * 0.9)})
+	return out
 
 
 func _draw_marks() -> void:
@@ -460,14 +522,14 @@ func _draw_marks() -> void:
 	for e in s.ents:
 		var p := _hero_pos(e) + Vector2(0, 18)
 		marks.draw_set_transform(p, 0.0, Vector2(1.0, 0.4))
-		marks.draw_circle(Vector2.ZERO, 46.0, Color(TEAM_COLORS[e.team], 0.45))
-		marks.draw_arc(Vector2.ZERO, 46.0, 0, TAU, 32, TEAM_COLORS[e.team], 7.0)
+		marks.draw_circle(Vector2.ZERO, 46.0, Color(Art.team(e.team), 0.45))
+		marks.draw_arc(Vector2.ZERO, 46.0, 0, TAU, 32, Art.team(e.team), 7.0)
 		marks.draw_set_transform(Vector2.ZERO)
 	for i in s.crooks.size():
 		var c: CleanSim.Crook = s.crooks[i]
 		if c.state == CleanSim.HELP:
 			marks.draw_set_transform(_crook_pos(i) + Vector2(0, 16), 0.0, Vector2(1.0, 0.4))
-			marks.draw_arc(Vector2.ZERO, 40.0, 0, TAU, 32, TEAM_COLORS[c.team], 6.0)
+			marks.draw_arc(Vector2.ZERO, 40.0, 0, TAU, 32, Art.team(c.team), 6.0)
 			marks.draw_set_transform(Vector2.ZERO)
 	for w in _waves:
 		var k := float(w.t) / 0.6
@@ -529,8 +591,11 @@ func _star(c: Vector2, r: float) -> void:
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	var frame := ArtFrame.new()
+	layer.add_child(frame)
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud = Control.new()
-	hud.theme = UiTheme.get_theme()
+	hud.theme = UiTheme.hud_theme()
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hud)
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -541,7 +606,7 @@ func _build_hud() -> void:
 	hud.add_child(score)
 	score.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	score.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	score.position.y = 24
+	score.position.y = 40
 	for key in ["blue", "time", "orange"]:
 		var panel := PanelContainer.new()
 		score.add_child(panel)
@@ -551,20 +616,23 @@ func _build_hud() -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.custom_minimum_size = Vector2(240 if key != "time" else 150, 0)
 		if key != "time":
-			l.add_theme_color_override("font_color", TEAM_COLORS[0 if key == "blue" else 1])
+			l.add_theme_color_override("font_color", Art.team(0 if key == "blue" else 1))
+			if Art.color("sign").get_luminance() > 0.5: # team colours on a light sign need an ink edge (contrast)
+				l.add_theme_color_override("font_outline_color", Art.color("hud_line"))
+				l.add_theme_constant_override("outline_size", 6)
 		panel.add_child(l)
 		_labels[key] = l
 	# your hands: a piece of each kind with how many you carry
 	var hands := PanelContainer.new()
 	hud.add_child(hands)
-	hands.position = Vector2(40, 24)
+	hands.position = Vector2(56, 40)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	hands.add_child(row)
 	for k in 3:
 		var icon := TextureRect.new()
 		var crop := AtlasTexture.new() # the piece itself, without the empty room around it in the SVG
-		crop.atlas = _texture("res://assets/props/litter_%s.svg" % KINDS[k])
+		crop.atlas = _texture(Art.path("litter_" + KINDS[k]))
 		crop.region = Rect2(52, 62, 104, 96)
 		icon.texture = crop
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -615,8 +683,8 @@ func _build_hud() -> void:
 	hint.label_settings = UiTheme.heading(26, Color.WHITE, 6)
 	hud.add_child(hint)
 	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	hint.offset_left = 40
-	hint.offset_top = -70
+	hint.offset_left = 56
+	hint.offset_top = -86
 
 
 func _update_hud() -> void:
@@ -626,14 +694,14 @@ func _update_hud() -> void:
 	_labels.orange.text = "%d %s" % [s.score_1, tr("CLEAN_ORANGE")]
 	var secs := s.seconds_left()
 	_labels.time.text = "%d:%02d" % [secs / 60, secs % 60]
-	_labels.time.add_theme_color_override("font_color", Color("E03A2A") if secs <= 10 else INK)
+	_labels.time.add_theme_color_override("font_color", Art.color("alarm") if secs <= 10 else Art.color("ink"))
 	if secs <= 10 and not _warned and not s.finished:
 		_warned = true
 		_say(tr("CLEAN_LAST"), 1.6)
 	for k in 3:
 		_hands[k].text = str(int(me.get("carry_%d" % k)))
 	_labels.total.text = "%d/%d" % [s.carried(me), int(s.rules.carry_max)]
-	_labels.total.add_theme_color_override("font_color", Color("E03A2A") if s.carried(me) >= int(s.rules.carry_max) else INK)
+	_labels.total.add_theme_color_override("font_color", Art.color("alarm") if s.carried(me) >= int(s.rules.carry_max) else Art.color("ink"))
 	_labels.msg.text = _msg
 	_labels.msg.modulate.a = clampf(_msg_t * 2.0, 0.0, 1.0)
 	var kind := str(s.characters[me.id].get("id", "runner"))
