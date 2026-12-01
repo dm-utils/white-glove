@@ -17,7 +17,8 @@ const THEMES := { # first key is the default
 			"wood": Color("B98552"), "wood2": Color("8A5F38"), "rope": Color("F4EEDC"), "gold": Color("FFC530"),
 			"sign": Color("FFF6E3"), "ink": Color("2B3A4A"), "hud_line": Color("2B3A4A"),
 			"blue": Color("3F8CFF"), "orange": Color("FF8A3D"), "alarm": Color("C42A1C"),
-			"sky_ink": Color("2B3A4A"), "sky_top": Color("7FD8F0"), "sky_mid": Color("FFE7B0"), "sky_bottom": Color("FFC27A")},
+			"sky_ink": Color("2B3A4A"), "sky_top": Color("7FD8F0"), "sky_mid": Color("FFE7B0"), "sky_bottom": Color("FFC27A"),
+			"boot": Color("7FD8F0")},
 		"assets": ["bin_paper", "bin_plastic", "bin_rest", "crook", "crook_helper", "litter_paper", "litter_plastic",
 			"litter_rest", "street_lamp", "street_tree"]},
 	"evening_round": {"colors": {
@@ -33,7 +34,8 @@ const THEMES := { # first key is the default
 			"wood": Color("3A3F7A"), "wood2": Color("262B5C"), "rope": Color("F4EEDC"), "gold": Color("FFD77A"),
 			"sign": Color("20244A"), "ink": Color("F4EEDC"), "hud_line": Color("8F94C4"),
 			"blue": Color("5FA8FF"), "orange": Color("FF9A5C"), "alarm": Color("FF7A6B"),
-			"sky_ink": Color("F4EEDC"), "sky_top": Color("1D2157"), "sky_mid": Color("5A4A8A"), "sky_bottom": Color("F08A6B")},
+			"sky_ink": Color("F4EEDC"), "sky_top": Color("1D2157"), "sky_mid": Color("5A4A8A"), "sky_bottom": Color("F08A6B"),
+			"boot": Color("1D2157")},
 		"assets": ["bin_paper", "bin_plastic", "bin_rest", "crook", "crook_helper", "litter_paper", "litter_plastic",
 			"litter_rest", "street_lamp", "street_tree"]},
 }

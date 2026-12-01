@@ -673,7 +673,7 @@ func test_art() -> void:
 			check(tex != null and tex.get_width() > 0 and tex.get_height() > 0 and maxi(tex.get_width(), tex.get_height()) <= 2048, "art: %s loads (%s)" % [Art.path(name), id])
 		var chars: Array = Content.load_json("res://data/characters.json").characters
 		check(chars.all(func(c): return ResourceLoader.exists(Art.person_path(str(c.id), 0)) and ResourceLoader.exists(Art.person_path(str(c.id), 1))), "art: every hero has both team shirts in %s" % id)
-	var svgs := ["res://icon.svg", "res://art/icon_candidate.svg"]
+	var svgs := ["res://icon.svg"]
 	for id in Art.ids():
 		svgs += files_under("res://assets/props/%s/" % id, [".svg"]) + files_under("res://assets/people/%s/" % id, [".svg"])
 	var dirty := []
@@ -683,7 +683,38 @@ func test_art() -> void:
 			if text.contains(bad):
 				dirty.append("%s: %s" % [path, bad])
 	check(svgs.size() > 30 and dirty.is_empty(), "art: no SVG uses filters, references, text, styles or images %s" % str(dirty))
-	check(FileAccess.get_file_as_string("res://art/icon_candidate.svg").contains('viewBox="0 0 128 128"'), "art: the candidate icon is 128 x 128 for the icon tool")
+	var Icons := preload("res://tools/ios_icons.gd")
+	var icon := FileAccess.get_file_as_string("res://icon.svg")
+	var split: Dictionary = Icons.layers(icon)
+	check(icon.contains('viewBox="0 0 128 128"') and icon.count(Icons.MARKER) == 1 and not split.is_empty(), "art: icon.svg is 128 x 128 with the foreground marker once")
+	check(not FileAccess.file_exists("res://art/icon_candidate.svg"), "art: no icon candidate is left")
+	check(Icons.opaque(icon, 128) and Icons.opaque(icon, 1024), "art: icon.svg renders opaque at 128 and 1024")
+	check(not split.is_empty() and Icons.opaque(split.background, 128), "art: the background layer renders opaque")
+	check(not split.is_empty() and Icons.has_clear(split.foreground, 128), "art: the foreground layer has transparent pixels")
+	for n in Icons.SIZES:
+		var png := Image.load_from_file("%s/icon_%d.png" % [Icons.DIR, n])
+		var want: Image = Icons.render(n)
+		check(png != null and png.get_format() == Image.FORMAT_RGB8 and png.get_size() == Vector2i(n, n) and png.get_data() == want.get_data(), "art: iOS icon %d is opaque RGB8 and equals the render of icon.svg" % n)
+	# boot colour: every place equals the default theme's boot (white-kit design 16.13)
+	var boot: Color = Art.THEMES[Art.ids()[0]].colors.boot
+	check(Array(Art.ids()).all(func(id): return Art.THEMES[id].colors.has("boot")), "boot: every theme has the boot colour")
+	var near := func(c: Color) -> bool: return absf(c.r - boot.r) <= 1.5 / 255.0 and absf(c.g - boot.g) <= 1.5 / 255.0 and absf(c.b - boot.b) <= 1.5 / 255.0
+	check(near.call(ProjectSettings.get_setting("application/boot_splash/bg_color")) and near.call(ProjectSettings.get_setting("rendering/environment/defaults/default_clear_color")) and not ProjectSettings.get_setting("application/boot_splash/show_image"), "boot: project.godot splash and clear colour")
+	var presets := ConfigFile.new()
+	check(presets.load("res://export_presets.cfg") == OK, "boot: export presets load")
+	var ios_ok := false
+	var web_ok := false
+	for i in 8:
+		var sec := "preset.%d.options" % i
+		if presets.has_section_key(sec, "storyboard/custom_bg_color"):
+			ios_ok = presets.get_value(sec, "storyboard/use_custom_bg_color") and near.call(presets.get_value(sec, "storyboard/custom_bg_color"))
+		if presets.has_section_key(sec, "html/head_include"):
+			var inc := str(presets.get_value(sec, "html/head_include"))
+			var hex := RegEx.create_from_string("(?i)#[0-9a-f]{6}")
+			var found := hex.search_all(inc)
+			web_ok = found.size() == 2 and found.all(func(m): return near.call(Color(m.get_string())))
+	check(ios_ok, "boot: iOS launch screen colour")
+	check(web_ok, "boot: web head include has exactly two colours, both the boot colour")
 	# the choice: debug argument, then the profile, then the default; damaged profiles give the default
 	var first := Art.ids()[0]
 	var second := Art.ids()[1]
