@@ -1,0 +1,8 @@
+# scenario file for potion tools/shots.sh: <name> <W>x<H> [arguments]
+menu-golden-hour 1280x720 --scene=menu --theme=golden_hour
+menu-evening-round 1280x720 --scene=menu --theme=evening_round
+game-golden-hour 1280x720 --scene=game --seed=4242 --theme=golden_hour --controls=keys
+game-evening-round 1280x720 --scene=game --seed=4242 --theme=evening_round --controls=keys
+game-phone 960x540 --scene=game --seed=7 --theme=golden_hour --controls=touch
+settings 1280x720 --scene=settings
+street 1280x720 --scene=street --street_points=300 --street_items=bench
