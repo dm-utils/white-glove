@@ -673,6 +673,23 @@ func test_art() -> void:
 			check(tex != null and tex.get_width() > 0 and tex.get_height() > 0 and maxi(tex.get_width(), tex.get_height()) <= 2048, "art: %s loads (%s)" % [Art.path(name), id])
 		var chars: Array = Content.load_json("res://data/characters.json").characters
 		check(chars.all(func(c): return ResourceLoader.exists(Art.person_path(str(c.id), 0)) and ResourceLoader.exists(Art.person_path(str(c.id), 1))), "art: every hero has both team shirts in %s" % id)
+	# import scale 3.0: each themed texture is 3 times its SVG, drawn sizes stay as before (white-kit design 16.15 E)
+	var dims := RegEx.create_from_string('<svg[^>]*\\swidth="([0-9.]+)"[^>]*\\sheight="([0-9.]+)"')
+	var sized := true
+	var bad_size := []
+	for id in Art.ids():
+		Art.theme = id
+		var paths: Array = Art.THEMES[id].assets.map(func(n): return Art.path(n))
+		for f in files_under("res://assets/people/%s/" % id, [".svg"]):
+			paths.append(f)
+		for path in paths:
+			var m := dims.search(FileAccess.get_file_as_string(path))
+			var tex: Texture2D = load(path)
+			if m == null or tex == null or absf(tex.get_width() - 3.0 * float(m.get_string(1))) > 1.0 or absf(tex.get_height() - 3.0 * float(m.get_string(2))) > 1.0 or maxi(tex.get_width(), tex.get_height()) > 2048:
+				sized = false
+				bad_size.append(path)
+	Art.theme = Art.ids()[0]
+	check(Art.IMPORT_SCALE == 3.0 and sized, "art: every themed texture is 3 times its SVG and at most 2048 %s" % str(bad_size))
 	var svgs := ["res://icon.svg"]
 	for id in Art.ids():
 		svgs += files_under("res://assets/props/%s/" % id, [".svg"]) + files_under("res://assets/people/%s/" % id, [".svg"])
@@ -739,6 +756,11 @@ func test_art() -> void:
 	await get_tree().process_frame
 	check(v.backdrop is ArtBackdrop and v.backdrop.z_index < v.ground.z_index and v.light is ArtLight and v.light.z_index >= v.actors.z_index, "art: backdrop behind the street, light over it")
 	check(v.hud.get_parent().get_child(0) is ArtFrame and (v.hud.get_parent().get_child(0) as Control).mouse_filter == Control.MOUSE_FILTER_IGNORE, "art: the frame sits behind the HUD and takes no input")
+	var hero: Sprite2D = v._heroes.values()[0]
+	var crook: Sprite2D = v._sprite("crook", Vector2(0, -80), v.CROOK_SCALE)
+	check(absf(hero.texture.get_width() * absf(hero.scale.x) - 140.0) < 1.0 and absf(hero.texture.get_height() * hero.scale.y - 168.0) < 1.0 and hero.offset == Vector2(0, -240), "art: a hero keeps its drawn size (140 x 168) and anchor at import scale 3")
+	check(absf(crook.texture.get_width() * crook.scale.x - 128.0) < 1.0 and absf(crook.texture.get_height() * crook.scale.y - 153.6) < 1.0, "art: a crook keeps its drawn size (128 x 154)")
+	crook.free()
 	var s: CleanSim = v.m.sim
 	var spots: Array = v.street_spots(s)
 	check(spots.size() >= 4 and spots.all(func(p): return [2, 3].has(s.tiles[int(p.pos.y / v.TP) * s.width + int(p.pos.x / v.TP)])) and str(spots) == str(v.street_spots(s)), "art: %d lamps and trees, all on pavement or grass, same every time" % spots.size())

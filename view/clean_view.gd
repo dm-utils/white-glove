@@ -150,8 +150,8 @@ static func person_sprite(id: String, team: int) -> String:
 func _sprite_file(path: String, offset: Vector2, k: float) -> Sprite2D:
 	var sp := Sprite2D.new()
 	sp.texture = _texture(path)
-	sp.offset = offset
-	sp.scale = Vector2.ONE * k
+	sp.offset = offset * Art.IMPORT_SCALE # offset is in texture pixels
+	sp.scale = Vector2.ONE * k / Art.IMPORT_SCALE
 	return sp
 
 
@@ -241,7 +241,7 @@ func _key(k: Key) -> bool:
 
 
 ## Keys: WASD/arrows walk, Space acts (catch, bin or pick up: what fits), Shift the trick. Mouse: hold the left
-## button to walk to the pointer, right button acts. Touch: left thumb walks, the orange button acts.
+## button to walk to the pointer, right button acts. Touch: left thumb walks, the action button acts.
 func _command() -> Dictionary:
 	var me: CleanSim.Hero = m.sim.ents[m.human]
 	var cmd := {"m": -1, "a": -1, "s": -1}
@@ -348,7 +348,7 @@ func _sync_sprites() -> void:
 		var walking := pos.distance_to(Vector2(e.x, e.y) * PX) > 0.5 or Vector2(_prev.get("h%d" % e.id, Vector2(e.x, e.y))) != Vector2(e.x, e.y)
 		var bob := absf(sin(_t * 14.0)) * 5.0 if walking else 0.0
 		c.position = pos + Vector2(0, 18 - bob)
-		c.scale = Vector2(PERSON_SCALE * (-1.0 if Fx.cos_a(e.aim) < 0 else 1.0), PERSON_SCALE)
+		c.scale = Vector2(PERSON_SCALE * (-1.0 if Fx.cos_a(e.aim) < 0 else 1.0), PERSON_SCALE) / Art.IMPORT_SCALE
 		c.rotation = sin(_t * 14.0) * 0.06 if walking else 0.0
 	while _crooks.size() < s.crooks.size():
 		var sp := _sprite("crook", Vector2(0, -80), CROOK_SCALE)
@@ -369,7 +369,7 @@ func _sync_sprites() -> void:
 		var lift := sin(clampf(hop / 0.5, 0.0, 1.0) * PI) * 40.0 if hop > 0.0 else 0.0
 		var walking := before != Vector2(c.x, c.y)
 		sp.position = pos + Vector2(0, 16 - lift - (absf(sin(_t * 16.0)) * 4.0 if walking else 0.0))
-		sp.scale = Vector2(CROOK_SCALE * float(_face.get(i, 1)), CROOK_SCALE)
+		sp.scale = Vector2(CROOK_SCALE * float(_face.get(i, 1)), CROOK_SCALE) / Art.IMPORT_SCALE
 	while _litter.size() < s.litter.size():
 		var sp := _sprite("litter_paper", Vector2(0, -50), LITTER_SCALE)
 		litter_layer.add_child(sp)
@@ -633,7 +633,7 @@ func _build_hud() -> void:
 		var icon := TextureRect.new()
 		var crop := AtlasTexture.new() # the piece itself, without the empty room around it in the SVG
 		crop.atlas = _texture(Art.path("litter_" + KINDS[k]))
-		crop.region = Rect2(52, 62, 104, 96)
+		crop.region = Rect2(Vector2(52, 62) * Art.IMPORT_SCALE, Vector2(104, 96) * Art.IMPORT_SCALE)
 		icon.texture = crop
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

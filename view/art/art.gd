@@ -39,6 +39,7 @@ const THEMES := { # first key is the default
 		"assets": ["bin_paper", "bin_plastic", "bin_rest", "crook", "crook_helper", "litter_paper", "litter_plastic",
 			"litter_rest", "street_lamp", "street_tree"]},
 }
+const IMPORT_SCALE := 3.0 # themed SVGs import at this scale; everything that draws them divides by it
 const TEAM_NAMES := ["blue", "orange"]
 
 static var theme := "" # active theme id; "" until init
