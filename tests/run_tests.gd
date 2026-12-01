@@ -33,6 +33,7 @@ func _ready() -> void:
 	test_clean_sim()
 	await test_clean_view()
 	await test_street()
+	await test_art()
 	print("tests: %d passed, %d failed" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -656,3 +657,65 @@ func test_street() -> void:
 	await get_tree().process_frame
 	check(v._street != null, "the street screen opens")
 	v.queue_free()
+
+
+## Themed skin (white-kit design 16.9, family B): assets per theme, clean SVGs, colour tables, the profile choice,
+## the layers on the match screen and the settings row.
+func test_art() -> void:
+	var keys: Array = Art.THEMES[Art.ids()[0]].colors.keys()
+	check(Art.ids() == PackedStringArray(["golden_hour", "evening_round"]), "art: two themes, golden hour first")
+	for id in Art.ids():
+		Art.theme = id
+		check(keys.all(func(k): return Art.THEMES[id].colors.has(k)), "art: %s has every colour of the default theme" % id)
+		check(Art.theme_name(id) != "" and Art.theme_name(id) != "THEME_" + id.to_upper(), "art: %s has a name" % id)
+		for name in Art.THEMES[id].assets:
+			var tex: Texture2D = load(Art.path(name)) if ResourceLoader.exists(Art.path(name)) else null
+			check(tex != null and tex.get_width() > 0 and tex.get_height() > 0 and maxi(tex.get_width(), tex.get_height()) <= 2048, "art: %s loads (%s)" % [Art.path(name), id])
+		var chars: Array = Content.load_json("res://data/characters.json").characters
+		check(chars.all(func(c): return ResourceLoader.exists(Art.person_path(str(c.id), 0)) and ResourceLoader.exists(Art.person_path(str(c.id), 1))), "art: every hero has both team shirts in %s" % id)
+	var svgs := ["res://icon.svg"]
+	for id in Art.ids():
+		svgs += files_under("res://assets/props/%s/" % id, [".svg"]) + files_under("res://assets/people/%s/" % id, [".svg"])
+	var dirty := []
+	for path in svgs:
+		var text := FileAccess.get_file_as_string(path)
+		for bad in ["<filter", "filter=", "<use", "href=", "<text", "<style", "class=", "<image"]:
+			if text.contains(bad):
+				dirty.append("%s: %s" % [path, bad])
+	check(svgs.size() > 30 and dirty.is_empty(), "art: no SVG uses filters, references, text, styles or images %s" % str(dirty))
+	check(FileAccess.get_file_as_string("res://icon.svg").contains('viewBox="0 0 128 128"'), "art: icon.svg is 128 x 128 for the icon tool")
+	# the choice: debug argument, then the profile, then the default; damaged profiles give the default
+	var first := Art.ids()[0]
+	var second := Art.ids()[1]
+	for bad in [{}, {"settings": "x"}, {"settings": []}, {"settings": {"theme": 3}}, {"settings": {"theme": "nope"}}]:
+		check(Art.choose(bad, {}) == first, "art: %s gives the default theme" % str(bad))
+	check(Art.choose({"settings": {"theme": second}}, {}) == second and Art.choose({"settings": {"theme": second}}, {"theme": first}) == first and Art.choose({}, {"theme": "nope"}) == first, "art: the profile chooses, the debug argument wins, an unknown id falls back")
+	Art.init({}, {})
+	var kept := Art.set_theme(second, {"settings": {"controls": "mouse"}, "k": 1})
+	check(Art.theme == second and kept.settings.theme == second and kept.settings.controls == "mouse" and kept.k == 1, "art: choosing a theme keeps the other settings")
+	check(Art.set_theme("nope", kept).settings.theme == second and Art.theme == second, "art: an unknown theme is ignored")
+	check(Art.next_id(first) == second and Art.next_id(second) == first, "art: the settings row cycles through the themes")
+	Art.init({"theme": second, "shot": "x"}, {"settings": {"theme": first}})
+	check(Art.theme == second and Art.still and Art.set_theme(first, {}).is_empty(), "art: under --shot the argument wins and nothing is stored")
+	Art.init({"shot": "x"}, {"settings": {"theme": second}})
+	check(Art.theme == first, "art: under --shot the profile is not read")
+	Art.still = false
+	Art.theme = first
+	# the match screen: sea behind the street, light over it, frame behind the HUD; decor never on a house or road
+	Boot.args["seed"] = "4242"
+	var v: Node = load("res://view/clean_view.tscn").instantiate()
+	add_child(v)
+	await get_tree().process_frame
+	check(v.backdrop is ArtBackdrop and v.backdrop.z_index < v.ground.z_index and v.light is ArtLight and v.light.z_index >= v.actors.z_index, "art: backdrop behind the street, light over it")
+	check(v.hud.get_parent().get_child(0) is ArtFrame and (v.hud.get_parent().get_child(0) as Control).mouse_filter == Control.MOUSE_FILTER_IGNORE, "art: the frame sits behind the HUD and takes no input")
+	var s: CleanSim = v.m.sim
+	var spots: Array = v.street_spots(s)
+	check(spots.size() >= 4 and spots.all(func(p): return [2, 3].has(s.tiles[int(p.pos.y / v.TP) * s.width + int(p.pos.x / v.TP)])) and str(spots) == str(v.street_spots(s)), "art: %d lamps and trees, all on pavement or grass, same every time" % spots.size())
+	v.queue_free()
+	Boot.args.erase("seed")
+	var st: Node = load("res://ui/settings_screen.tscn").instantiate()
+	add_child(st)
+	await get_tree().process_frame
+	var btn := st.find_child("ThemeButton", true, false) as Button
+	check(btn != null and btn.text == Art.theme_name(first), "art: the settings screen has the theme row")
+	st.queue_free()
