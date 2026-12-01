@@ -34,7 +34,7 @@ const THEMES := { # first key is the default
 			"wood": Color("3A3F7A"), "wood2": Color("262B5C"), "rope": Color("F4EEDC"), "gold": Color("FFD77A"),
 			"sign": Color("20244A"), "ink": Color("F4EEDC"), "hud_line": Color("8F94C4"),
 			"blue": Color("5FA8FF"), "orange": Color("FF9A5C"), "alarm": Color("FF7A6B"),
-			"sky_ink": Color("F4EEDC"), "sky_top": Color("1D2157"), "sky_mid": Color("5A4A8A"), "sky_bottom": Color("F08A6B"),
+			"sky_ink": Color("F4EEDC"), "sky_top": Color("1D2157"), "sky_mid": Color("5A4A8A"), "sky_bottom": Color("995844"),
 			"boot": Color("1D2157")},
 		"assets": ["bin_paper", "bin_plastic", "bin_rest", "crook", "crook_helper", "litter_paper", "litter_plastic",
 			"litter_rest", "street_lamp", "street_tree"]},

@@ -359,6 +359,18 @@ func read_strings(path: String) -> Dictionary:
 	return out
 
 
+## WCAG contrast ratio of two opaque colours
+func contrast(a: Color, b: Color) -> float:
+	var la := luminance(a)
+	var lb := luminance(b)
+	return (maxf(la, lb) + 0.05) / (minf(la, lb) + 0.05)
+
+
+func luminance(c: Color) -> float:
+	var lin := func(v: float) -> float: return v / 12.92 if v <= 0.03928 else pow((v + 0.055) / 1.055, 2.4)
+	return 0.2126 * lin.call(c.r) + 0.7152 * lin.call(c.g) + 0.0722 * lin.call(c.b)
+
+
 func files_under(dir: String, exts: Array) -> Array:
 	var out := []
 	var d := DirAccess.open(dir)
@@ -712,6 +724,15 @@ func test_art() -> void:
 		var png := Image.load_from_file("%s/icon_%d.png" % [Icons.DIR, n])
 		var want: Image = Icons.render(n)
 		check(png != null and png.get_format() == Image.FORMAT_RGB8 and png.get_size() == Vector2i(n, n) and png.get_data() == want.get_data(), "art: iOS icon %d is opaque RGB8 and equals the render of icon.svg" % n)
+	# menu text contrast (WCAG): sky ink against the whole sky gradient, both themes, at least 4.5:1
+	for id in Art.ids():
+		Art.theme = id
+		var grad: Gradient = UiTheme.sky_gradient().gradient
+		var worst := 99.0
+		for i in 33:
+			worst = minf(worst, contrast(Art.color("sky_ink"), grad.sample(i / 32.0)))
+		check(worst >= 4.5, "art: sky text in %s has contrast %.2f on the menu sky (min 4.5)" % [id, worst])
+	Art.theme = Art.ids()[0]
 	# boot colour: every place equals the default theme's boot (white-kit design 16.13)
 	var boot: Color = Art.THEMES[Art.ids()[0]].colors.boot
 	check(Array(Art.ids()).all(func(id): return Art.THEMES[id].colors.has("boot")), "boot: every theme has the boot colour")
