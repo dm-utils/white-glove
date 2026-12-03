@@ -40,7 +40,7 @@ func _ready() -> void:
 	box.add_child(title)
 	var sub := Label.new()
 	sub.text = summary(p)
-	sub.label_settings = UiTheme.heading(36, INK, 0)
+	sub.label_settings = UiTheme.heading(36, UiTheme.sky_ink(), 0)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(sub)
 
@@ -73,7 +73,7 @@ func _ready() -> void:
 		var l := Label.new()
 		var t := Mastery.tier((p.get("mastery", {}) as Dictionary).get(str(c.id), {}))
 		l.text = "%s\n%s" % [tr(str(c.name_key)), Mastery.tier_name(t) if t > 0 else "–"]
-		l.label_settings = UiTheme.heading(28, INK, 0)
+		l.label_settings = UiTheme.heading(28, UiTheme.sky_ink(), 0)
 		col.add_child(l)
 
 	var back := Button.new()

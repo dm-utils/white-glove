@@ -5,6 +5,8 @@ Every SVG is 200 x 240 with the feet at (100, 200): the view places that point o
 Colours come from data/characters.json: <id>.svg wears the hero's own colour (menus, matches its HUD colour);
 <id>_blue.svg and <id>_orange.svg wear the team colour in a match. Headwear (and the dog) keep the hero's own colour,
 so a hero stays recognisable in either team.
+Themes (white-kit design 16): every theme in THEMES gets the team shirts again in assets/people/<theme>/, with its
+own line colour and width, shadow and team colours (design graphics-2026-11-30-ronde2, skins f and v).
 Usage: python -I tools/art/people.py
 """
 import json
@@ -15,6 +17,18 @@ OUT = os.path.join(ROOT, "assets", "people")
 INK = "#2B3A4A"
 SKIN = "#F2C9A0"
 S = f'stroke="{INK}" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"'
+SHADOW = 0.18
+THEMES = {
+    "golden_hour": {"ink": "#5E4B3C", "lw": 5, "shadow": 0.22, "teams": ["3F8CFF", "FF8A3D"]},
+    "evening_round": {"ink": "#1B1F4E", "lw": 5, "shadow": 0.32, "teams": ["5FA8FF", "FF9A5C"]},
+}
+
+
+def use(theme: dict) -> None:
+    """Swaps the style globals the builders read."""
+    global INK, S, SHADOW
+    INK, SHADOW = theme["ink"], theme["shadow"]
+    S = f'stroke="{INK}" stroke-width="{theme["lw"]}" stroke-linejoin="round" stroke-linecap="round"'
 
 
 def darker(hex_color: str, f: float = 0.75) -> str:
@@ -25,7 +39,7 @@ def darker(hex_color: str, f: float = 0.75) -> str:
 
 def body(shirt: str) -> list:
     return [
-        '<ellipse cx="100" cy="200" rx="44" ry="11" fill="#000" opacity="0.18"/>',
+        f'<ellipse cx="100" cy="200" rx="44" ry="11" fill="#000" opacity="{SHADOW}"/>',
         f'<rect x="78" y="160" width="18" height="38" rx="8" fill="{INK}"/>',  # legs
         f'<rect x="104" y="160" width="18" height="38" rx="8" fill="{INK}"/>',
         f'<rect x="66" y="104" width="68" height="66" rx="20" fill="{shirt}" {S}/>',  # torso
@@ -61,9 +75,9 @@ HATS = {
 TEAMS = ("blue", "orange")
 
 
-def write(name: str, parts: list) -> None:
+def write(name: str, parts: list, out: str = OUT) -> None:
     svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="240" viewBox="0 0 200 240">' + "".join(parts) + "</svg>\n"
-    with open(os.path.join(OUT, f"{name}.svg"), "w", encoding="utf-8", newline="\n") as fh:
+    with open(os.path.join(out, f"{name}.svg"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(svg)
 
 
@@ -78,6 +92,15 @@ def main() -> None:
         for team, color in zip(TEAMS, data["team_colors"]):
             write(f"{c['id']}_{team}", body("#" + color) + hat)
     print("wrote", len(chars), "characters x", 1 + len(TEAMS), "shirts to", os.path.normpath(OUT))
+    for theme, t in THEMES.items():  # after the flat set: use() swaps the style globals
+        use(t)
+        out = os.path.join(OUT, theme)
+        os.makedirs(out, exist_ok=True)
+        for c in chars:
+            hat = HATS.get(c["id"], lambda _: [])("#" + c["color"])
+            for team, color in zip(TEAMS, t["teams"]):
+                write(f"{c['id']}_{team}", body("#" + color) + hat, out)
+        print("wrote", len(chars), "characters x", len(TEAMS), "team shirts to", os.path.normpath(out))
 
 
 if __name__ == "__main__":
